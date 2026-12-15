@@ -45,6 +45,7 @@ pub struct DisplayAdapter {
 #[derive(Clone, Debug)]
 pub struct MonitorSnapshot {
     pub machine_name: String,
+    pub machine_model: String,
     pub cpu_name: String,
     pub os_version: String,
     pub architecture: String,
@@ -68,6 +69,7 @@ impl Default for MonitorSnapshot {
     fn default() -> Self {
         Self {
             machine_name: "Reading this PC…".into(),
+            machine_model: "Reading model…".into(),
             cpu_name: "Reading processor…".into(),
             os_version: "Reading Windows…".into(),
             architecture: std::env::consts::ARCH.into(),

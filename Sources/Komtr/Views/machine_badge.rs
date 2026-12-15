@@ -30,7 +30,12 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
         components::section_title(ui, "Display adapters", |_| {});
         for adapter in &app.snapshot.adapters {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("◇").color(theme::blue()));
+                ui.label(
+                    RichText::new("GPU")
+                        .color(theme::blue())
+                        .strong()
+                        .size(10.0),
+                );
                 ui.label(&adapter.name);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(if adapter.connected {

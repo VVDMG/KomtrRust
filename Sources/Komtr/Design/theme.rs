@@ -80,6 +80,22 @@ pub fn blue() -> Color32 {
     }
 }
 
+pub fn network_download() -> Color32 {
+    if is_dark() {
+        Color32::from_rgb(26, 211, 222)
+    } else {
+        Color32::from_rgb(0, 153, 166)
+    }
+}
+
+pub fn network_upload() -> Color32 {
+    if is_dark() {
+        Color32::from_rgb(184, 101, 247)
+    } else {
+        Color32::from_rgb(137, 67, 204)
+    }
+}
+
 pub fn orange() -> Color32 {
     if is_dark() {
         Color32::from_rgb(255, 171, 104)

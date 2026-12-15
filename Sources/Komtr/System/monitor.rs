@@ -11,6 +11,8 @@ pub struct MonitorService {
     disks: Disks,
     networks: Networks,
     gpu: gpu::GpuReader,
+    machine_name: String,
+    machine_model: String,
     previous_sample: Instant,
 }
 
@@ -24,11 +26,15 @@ impl MonitorService {
         let networks = Networks::new_with_refreshed_list()
             .unwrap_or_else(|_| Networks::new().expect("Could not initialize network information"));
         let gpu = gpu::GpuReader::new();
+        let machine_name = System::host_name().unwrap_or_else(|_| "This PC".into());
+        let machine_model = hardware::machine_model();
         Self {
             system,
             disks,
             networks,
             gpu,
+            machine_name,
+            machine_model,
             previous_sample: Instant::now(),
         }
     }
@@ -55,7 +61,8 @@ impl MonitorService {
         let gpu_percent = self.gpu.sample();
 
         MonitorSnapshot {
-            machine_name: System::host_name().unwrap_or_else(|_| "This PC".into()),
+            machine_name: self.machine_name.clone(),
+            machine_model: self.machine_model.clone(),
             cpu_name: cpu::name(&self.system),
             os_version: System::long_os_version().unwrap_or_else(|_| "Windows".into()),
             architecture: System::cpu_arch(),

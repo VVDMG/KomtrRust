@@ -116,7 +116,7 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
                         .color(theme::secondary()),
                 );
             });
-            charts::history(ui, &app.memory_history, 132.0, theme::blue());
+            charts::dot_columns(ui, &app.memory_history, 100.0, theme::blue(), 132.0);
         });
         components::card(&mut columns[1], |ui| {
             components::section_title(ui, "Network activity", |ui| {
@@ -125,13 +125,34 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
                     "network-chart-rate",
                     snapshot.download_rate as f32,
                 ) as f64;
+                let upload_rate = components::animated_value(
+                    ui,
+                    "network-chart-upload-rate",
+                    snapshot.upload_rate as f32,
+                ) as f64;
                 ui.label(
-                    RichText::new(format!("IN {}/s", components::format_bytes(download_rate)))
-                        .size(11.0)
-                        .color(theme::secondary()),
+                    RichText::new(format!(
+                        "IN {}/s   OUT {}/s",
+                        components::format_bytes(download_rate),
+                        components::format_bytes(upload_rate)
+                    ))
+                    .size(11.0)
+                    .color(theme::secondary()),
                 );
             });
-            charts::history(ui, &app.network_history, 132.0, theme::green());
+            charts::network_area_history(
+                ui,
+                &app.download_history,
+                &app.upload_history,
+                charts::NetworkAreaStyle {
+                    height: 132.0,
+                    interval_seconds: app.refresh_seconds,
+                    samples: 60,
+                    show_axes: false,
+                    download_color: theme::network_download(),
+                    upload_color: theme::network_upload(),
+                },
+            );
         });
     });
 
@@ -146,16 +167,23 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
         });
         process_rows(
             ui,
-            snapshot
-                .processes
-                .iter()
-                .take(8)
-                .map(|p| (p.name.as_str(), p.pid, p.cpu_percent, p.memory_bytes)),
+            snapshot.processes.iter().take(8).map(|p| {
+                (
+                    p.name.as_str(),
+                    p.executable.as_str(),
+                    p.pid,
+                    p.cpu_percent,
+                    p.memory_bytes,
+                )
+            }),
         );
     });
 }
 
-fn process_rows<'a>(ui: &mut egui::Ui, items: impl Iterator<Item = (&'a str, u32, f32, u64)>) {
+fn process_rows<'a>(
+    ui: &mut egui::Ui,
+    items: impl Iterator<Item = (&'a str, &'a str, u32, f32, u64)>,
+) {
     egui::Grid::new("overview-process-list")
         .striped(true)
         .show(ui, |ui| {
@@ -164,12 +192,15 @@ fn process_rows<'a>(ui: &mut egui::Ui, items: impl Iterator<Item = (&'a str, u32
             ui.strong("CPU");
             ui.strong("Memory");
             ui.end_row();
-            for (name, pid, cpu, memory) in items {
+            for (name, executable, pid, cpu, memory) in items {
                 let cpu = components::animated_value(ui, ("top-process-cpu", pid), cpu);
                 let memory =
                     components::animated_value(ui, ("top-process-memory", pid), memory as f32)
                         as f64;
-                ui.label(name);
+                ui.horizontal(|ui| {
+                    components::process_icon(ui, executable, 17.0);
+                    ui.label(name);
+                });
                 ui.label(pid.to_string());
                 ui.label(format!("{cpu:.1}%"));
                 ui.label(components::format_bytes(memory));

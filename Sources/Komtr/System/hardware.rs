@@ -1,5 +1,28 @@
 use crate::model::monitor::DisplayAdapter;
 
+pub fn machine_model() -> String {
+    use sysinfo::Product;
+
+    let manufacturer = Product::vendor_name().unwrap_or_default().trim().to_owned();
+    let model = Product::name().unwrap_or_default().trim().to_owned();
+    let is_generic = |value: &str| {
+        let lower = value.to_ascii_lowercase();
+        value.is_empty()
+            || lower.contains("to be filled")
+            || lower.contains("system product name")
+            || lower == "default string"
+            || lower == "none"
+    };
+
+    match (is_generic(&manufacturer), is_generic(&model)) {
+        (false, false) if model.starts_with(&manufacturer) => model,
+        (false, false) => format!("{manufacturer} {model}"),
+        (true, false) => model,
+        (false, true) => manufacturer,
+        (true, true) => "Windows PC".into(),
+    }
+}
+
 #[cfg(windows)]
 #[repr(C)]
 struct DisplayDeviceW {
