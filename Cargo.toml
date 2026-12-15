@@ -1,0 +1,16 @@
+[package]
+name = "komtr-windows"
+version = "0.2.0"
+edition = "2024"
+description = "Komtr system monitor for Windows, organized to mirror the macOS Sources tree"
+
+[[bin]]
+name = "KomtrWindows"
+path = "Sources/Komtr/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
+sysinfo = "0.40.5"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
