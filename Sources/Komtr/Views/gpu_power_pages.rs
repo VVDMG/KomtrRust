@@ -35,7 +35,12 @@ pub fn show_graphics(ui: &mut egui::Ui, app: &KomtrApp) {
         } else {
             for adapter in &app.snapshot.adapters {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("◇").color(theme::blue()).size(18.0));
+                    ui.label(
+                        RichText::new("GPU")
+                            .color(theme::blue())
+                            .size(10.0)
+                            .strong(),
+                    );
                     ui.label(&adapter.name);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(if adapter.connected {

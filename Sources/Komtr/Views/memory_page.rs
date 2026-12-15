@@ -28,7 +28,7 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
         });
         components::card(&mut columns[1], |ui| {
             components::section_title(ui, "Memory history", |_| {});
-            charts::history(ui, &app.memory_history, 138.0, theme::blue());
+            charts::dot_columns(ui, &app.memory_history, 100.0, theme::blue(), 138.0);
         });
     });
     ui.add_space(12.0);
@@ -55,7 +55,10 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
                         ("memory-page-process-cpu", process.pid),
                         process.cpu_percent,
                     );
-                    ui.label(&process.name);
+                    ui.horizontal(|ui| {
+                        components::process_icon(ui, &process.executable, 17.0);
+                        ui.label(&process.name);
+                    });
                     ui.label(process.pid.to_string());
                     ui.label(components::format_bytes(memory));
                     ui.label(format!("{cpu:.1}%"));

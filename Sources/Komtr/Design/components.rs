@@ -25,6 +25,37 @@ pub fn brand_mark(ui: &mut egui::Ui, texture: &egui::TextureHandle) {
     ui.add(egui::Image::from_texture(texture).fit_to_exact_size(egui::vec2(34.0, 34.0)));
 }
 
+pub fn process_icon(ui: &mut egui::Ui, executable: &str, size: f32) {
+    let texture = crate::appicon::texture(ui.ctx(), executable);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    if let Some(texture) = texture {
+        ui.painter().image(
+            texture.id(),
+            rect,
+            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    } else {
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(4), theme::line());
+        let name = executable
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or_default()
+            .split('.')
+            .next()
+            .unwrap_or_default();
+        let initial = name.chars().next().unwrap_or('•').to_ascii_uppercase();
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            initial.to_string(),
+            egui::FontId::proportional(size * 0.6),
+            theme::muted(),
+        );
+    }
+}
+
 pub fn section_title(ui: &mut egui::Ui, title: &str, trailing: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.label(

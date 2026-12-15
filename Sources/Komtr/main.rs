@@ -2,6 +2,7 @@
 
 #[path = "App/mod.rs"]
 mod app;
+mod appicon;
 #[path = "Design/mod.rs"]
 mod design;
 #[path = "Features/mod.rs"]

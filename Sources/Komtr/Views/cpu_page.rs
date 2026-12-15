@@ -58,7 +58,10 @@ pub fn show(ui: &mut egui::Ui, app: &KomtrApp) {
                         ("cpu-page-process-memory", process.pid),
                         process.memory_bytes as f32,
                     ) as f64;
-                    ui.label(&process.name);
+                    ui.horizontal(|ui| {
+                        components::process_icon(ui, &process.executable, 17.0);
+                        ui.label(&process.name);
+                    });
                     ui.label(process.pid.to_string());
                     ui.label(format!("{cpu:.1}%"));
                     ui.label(components::format_bytes(memory));

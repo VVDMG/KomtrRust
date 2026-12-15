@@ -6,7 +6,7 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Stroke};
@@ -36,7 +36,8 @@ pub struct KomtrApp {
     pub selected_page: PageId,
     pub cpu_history: Vec<f32>,
     pub memory_history: Vec<f32>,
-    pub network_history: Vec<f32>,
+    pub download_history: Vec<f32>,
+    pub upload_history: Vec<f32>,
     pub process_filter: String,
     pub app_filter: String,
     pub apps: Vec<InstalledApp>,
@@ -59,7 +60,6 @@ pub struct KomtrApp {
     background_rx: Receiver<BackgroundResult>,
     paused: Arc<AtomicBool>,
     interval_ms: Arc<AtomicU64>,
-    last_updated: Instant,
 }
 
 impl KomtrApp {
@@ -94,7 +94,8 @@ impl KomtrApp {
             selected_page: PageId::Overview,
             cpu_history: Vec::new(),
             memory_history: Vec::new(),
-            network_history: Vec::new(),
+            download_history: Vec::new(),
+            upload_history: Vec::new(),
             process_filter: String::new(),
             app_filter: String::new(),
             apps: apps_model::installed_apps(),
@@ -117,7 +118,6 @@ impl KomtrApp {
             refresh_seconds: 1.0,
             is_dark_mode: false,
             brand_texture: None,
-            last_updated: Instant::now(),
         };
         app.start_temp_measure();
         app
@@ -126,13 +126,13 @@ impl KomtrApp {
     fn poll_workers(&mut self) {
         while let Ok(snapshot) = self.snapshot_rx.try_recv() {
             self.snapshot = snapshot;
-            self.last_updated = Instant::now();
             push_history(&mut self.cpu_history, self.snapshot.cpu_percent);
             push_history(&mut self.memory_history, self.snapshot.memory_percent());
             push_history(
-                &mut self.network_history,
-                (self.snapshot.download_rate + self.snapshot.upload_rate) as f32,
+                &mut self.download_history,
+                self.snapshot.download_rate as f32,
             );
+            push_history(&mut self.upload_history, self.snapshot.upload_rate as f32);
         }
 
         while let Ok(result) = self.background_rx.try_recv() {
@@ -429,74 +429,129 @@ impl KomtrApp {
     }
 
     fn show_header(&mut self, ui: &mut egui::Ui) {
+        let page = self.selected_page;
+        let machine_name = self.snapshot.machine_name.clone();
+        let machine_model = self.snapshot.machine_model.clone();
+        let cpu_name = self.snapshot.cpu_name.clone();
+        let uptime = self.snapshot.uptime_seconds;
+        let brand_texture = self.brand_texture.clone();
+
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(self.selected_page.title())
-                    .size(27.0)
-                    .color(theme::ink()),
-            );
+            let show_machine_badge = page == PageId::Overview && ui.available_width() > 980.0;
+            if show_machine_badge {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(148.0, 48.0),
+                    Layout::top_down(Align::Min),
+                    |title_ui| {
+                        title_ui.add_space(16.0);
+                        title_ui.label(RichText::new(page.title()).size(27.0).color(theme::ink()));
+                    },
+                );
+            } else {
+                ui.label(RichText::new(page.title()).size(27.0).color(theme::ink()));
+            }
+
+            if show_machine_badge {
+                ui.add_space(8.0);
+                let (divider, _) =
+                    ui.allocate_exact_size(egui::vec2(1.0, 38.0), egui::Sense::hover());
+                ui.painter().rect_filled(
+                    divider.translate(egui::vec2(0.0, 8.0)),
+                    0.0,
+                    theme::line(),
+                );
+                ui.add_space(8.0);
+                machine_badge(
+                    ui,
+                    brand_texture.as_ref(),
+                    &machine_name,
+                    &machine_model,
+                    &cpu_name,
+                    uptime,
+                );
+            }
+
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let pause_label = if self.is_paused { "Resume" } else { "Pause" };
-                if ui
+                let pause_response = ui
                     .add(
-                        egui::Button::new(RichText::new(pause_label).size(15.0))
-                            .corner_radius(egui::CornerRadius::same(10)),
+                        egui::Button::new("")
+                            .min_size(egui::vec2(36.0, 36.0))
+                            .corner_radius(egui::CornerRadius::same(18)),
                     )
-                    .clicked()
-                {
+                    .on_hover_text(if self.is_paused {
+                        "Resume updates"
+                    } else {
+                        "Pause updates"
+                    });
+                paint_pause_icon(ui.painter(), pause_response.rect.center(), self.is_paused);
+                if pause_response.clicked() {
                     self.is_paused = !self.is_paused;
                     self.paused.store(self.is_paused, Ordering::Relaxed);
                 }
 
-                let theme_label = if self.is_dark_mode { "Light" } else { "Dark" };
-                if ui.button(theme_label).clicked() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    egui::Frame::new()
+                        .fill(theme::sidebar())
+                        .corner_radius(egui::CornerRadius::same(18))
+                        .inner_margin(egui::Margin::same(4))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 1.0;
+                                for seconds in [0.5_f32, 1.0, 2.0, 5.0] {
+                                    let label = if seconds == 0.5 {
+                                        "0.5s".to_string()
+                                    } else {
+                                        format!("{seconds:.0}s")
+                                    };
+                                    let selected = (self.refresh_seconds - seconds).abs() < 0.01;
+                                    let button = egui::Button::new(
+                                        RichText::new(label).size(12.0).color(if selected {
+                                            theme::ink()
+                                        } else {
+                                            theme::secondary()
+                                        }),
+                                    )
+                                    .min_size(egui::vec2(42.0, 28.0))
+                                    .corner_radius(egui::CornerRadius::same(15))
+                                    .fill(if selected {
+                                        theme::surface()
+                                    } else {
+                                        egui::Color32::TRANSPARENT
+                                    });
+                                    if ui.add(button).clicked() {
+                                        self.refresh_seconds = seconds;
+                                        self.interval_ms
+                                            .store((seconds * 1000.0) as u64, Ordering::Relaxed);
+                                    }
+                                }
+                            });
+                        });
+                });
+
+                let theme_response = ui
+                    .add(
+                        egui::Button::new("")
+                            .min_size(egui::vec2(36.0, 36.0))
+                            .corner_radius(egui::CornerRadius::same(18)),
+                    )
+                    .on_hover_text(if self.is_dark_mode {
+                        "Switch to light"
+                    } else {
+                        "Switch to dark"
+                    });
+                paint_theme_icon(
+                    ui.painter(),
+                    theme_response.rect.center(),
+                    self.is_dark_mode,
+                );
+                if theme_response.clicked() {
                     self.is_dark_mode = !self.is_dark_mode;
                     theme::apply(ui.ctx(), self.is_dark_mode);
                 }
-
-                egui::ComboBox::from_id_salt("refresh-interval")
-                    .width(56.0)
-                    .selected_text(format!("{:.1}s", self.refresh_seconds))
-                    .show_ui(ui, |ui| {
-                        for seconds in [0.5_f32, 1.0, 2.0, 5.0] {
-                            if ui
-                                .selectable_value(
-                                    &mut self.refresh_seconds,
-                                    seconds,
-                                    format!("{seconds:.1}s"),
-                                )
-                                .changed()
-                            {
-                                self.interval_ms
-                                    .store((seconds * 1000.0) as u64, Ordering::Relaxed);
-                            }
-                        }
-                    });
-                ui.label(RichText::new("Update").size(11.0).color(theme::muted()));
-
-                ui.horizontal(|ui| {
-                    let (dot, _) =
-                        ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                    ui.painter()
-                        .circle_filled(dot.center(), 3.5, theme::green());
-                    ui.vertical(|ui| {
-                        ui.label(
-                            RichText::new(&self.snapshot.machine_name)
-                                .size(11.0)
-                                .strong(),
-                        );
-                        let age = self.last_updated.elapsed().as_secs();
-                        ui.label(
-                            RichText::new(format!("Updated {age}s ago"))
-                                .size(10.0)
-                                .color(theme::muted()),
-                        );
-                    });
-                });
             });
         });
     }
-
     fn show_confirmations(&mut self, ctx: &egui::Context) {
         if let Some((pid, name)) = self.pending_kill.clone() {
             egui::Window::new("End process?")
@@ -535,6 +590,89 @@ impl KomtrApp {
                 });
         }
     }
+}
+
+fn machine_badge(
+    ui: &mut egui::Ui,
+    brand_texture: Option<&egui::TextureHandle>,
+    machine_name: &str,
+    machine_model: &str,
+    cpu_name: &str,
+    uptime_seconds: u64,
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 7.0;
+        let (icon_rect, _) = ui.allocate_exact_size(egui::vec2(58.0, 48.0), egui::Sense::hover());
+        let screen = egui::Rect::from_min_size(
+            egui::pos2(icon_rect.left() + 8.0, icon_rect.top() + 2.0),
+            egui::vec2(42.0, 31.0),
+        );
+        let painter = ui.painter();
+        painter.rect_filled(
+            screen,
+            egui::CornerRadius::same(5),
+            egui::Color32::from_rgb(29, 32, 38),
+        );
+        painter.rect_stroke(
+            screen,
+            egui::CornerRadius::same(5),
+            Stroke::new(1.5, theme::secondary()),
+            egui::StrokeKind::Inside,
+        );
+        if let Some(texture) = brand_texture {
+            painter.image(
+                texture.id(),
+                screen.shrink2(egui::vec2(11.0, 7.0)),
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+        }
+        painter.line_segment(
+            [
+                egui::pos2(screen.left() - 4.0, screen.bottom() + 3.0),
+                egui::pos2(screen.right() + 4.0, screen.bottom() + 3.0),
+            ],
+            Stroke::new(2.0, theme::secondary()),
+        );
+        painter.line_segment(
+            [
+                egui::pos2(screen.left() + 10.0, screen.bottom() + 5.0),
+                egui::pos2(screen.right() - 10.0, screen.bottom() + 5.0),
+            ],
+            Stroke::new(1.5, theme::secondary()),
+        );
+
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(machine_name)
+                    .size(14.0)
+                    .strong()
+                    .color(theme::ink()),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "Uptime: {}",
+                    crate::views::overview_page::format_duration(uptime_seconds)
+                ))
+                .size(11.0)
+                .color(theme::muted()),
+            );
+        });
+        ui.add_space(9.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(machine_model)
+                    .size(14.0)
+                    .strong()
+                    .color(theme::ink()),
+            );
+            ui.label(RichText::new(cpu_name).size(11.0).color(theme::muted()));
+        });
+    });
 }
 
 impl eframe::App for KomtrApp {
@@ -582,5 +720,57 @@ fn push_history(history: &mut Vec<f32>, value: f32) {
     history.push(value.max(0.0));
     if history.len() > 60 {
         history.remove(0);
+    }
+}
+
+fn paint_pause_icon(painter: &egui::Painter, center: egui::Pos2, is_paused: bool) {
+    let color = theme::ink();
+    if is_paused {
+        let points = vec![
+            egui::pos2(center.x - 4.0, center.y - 6.0),
+            egui::pos2(center.x + 6.0, center.y),
+            egui::pos2(center.x - 4.0, center.y + 6.0),
+        ];
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            color,
+            Stroke::new(0.0, color),
+        ));
+    } else {
+        painter.rect_filled(
+            egui::Rect::from_center_size(
+                egui::pos2(center.x - 3.0, center.y),
+                egui::vec2(3.0, 12.0),
+            ),
+            egui::CornerRadius::same(1),
+            color,
+        );
+        painter.rect_filled(
+            egui::Rect::from_center_size(
+                egui::pos2(center.x + 3.0, center.y),
+                egui::vec2(3.0, 12.0),
+            ),
+            egui::CornerRadius::same(1),
+            color,
+        );
+    }
+}
+
+fn paint_theme_icon(painter: &egui::Painter, center: egui::Pos2, show_sun: bool) {
+    let color = theme::ink();
+    if show_sun {
+        painter.circle_filled(center, 4.0, color);
+        for index in 0..8 {
+            let angle = std::f32::consts::TAU * index as f32 / 8.0;
+            let direction = egui::vec2(angle.cos(), angle.sin());
+            painter.line_segment(
+                [center + direction * 7.0, center + direction * 10.0],
+                Stroke::new(1.6, color),
+            );
+        }
+    } else {
+        let surface = theme::surface();
+        painter.circle_filled(center + egui::vec2(-1.0, 1.0), 8.0, color);
+        painter.circle_filled(center + egui::vec2(3.0, -3.0), 8.0, surface);
     }
 }

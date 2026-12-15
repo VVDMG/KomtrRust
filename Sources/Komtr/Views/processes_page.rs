@@ -44,7 +44,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut KomtrApp) {
                     ui.strong("");
                     ui.end_row();
                     for process in &rows {
-                        ui.label(&process.name);
+                        ui.horizontal(|ui| {
+                            components::process_icon(ui, &process.executable, 17.0);
+                            ui.label(&process.name);
+                        });
                         ui.label(process.pid.to_string());
                         ui.label(format!("{:.1}%", process.cpu_percent));
                         ui.label(components::format_bytes(process.memory_bytes as f64));
